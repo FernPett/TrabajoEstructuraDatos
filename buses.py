@@ -1,6 +1,6 @@
-CLIENTES_FILE = "clientes.dat"
+CLIENTES_FILE = "clientes.csv"
+BUSES_FILE = "buses.csv"
 
-from typing import Optional
 from enum import Enum
 from datetime import date, time
 import os
@@ -39,6 +39,17 @@ class Bus:
         self.patente = patente
         self.capacidad = capacidad
         self.estado = estado
+
+    def __str__(self) -> str:
+        return str(self.id_bus) + "," + self.patente + "," + str(self.capacidad) + "," + str(self.estado.value)
+
+    def getBusInfo(self)->str:
+        return f"""
+                {Fore.YELLOW}ID: {self.id_bus}
+                {Fore.YELLOW}RUT: {self.patente}
+                {Fore.YELLOW}Capacidad: {self.capacidad}
+                {Fore.YELLOW}Estado: {self.estado.name}
+                """
 
 class Ciudad:
     def __init__(self, id_ciudad:int, nombre:str, posicion:int) -> None:
@@ -88,8 +99,7 @@ def displayMenuPrincipal():
     if opcion == "1":
         displayMenuClientes()
     elif opcion == "2":
-        # TODO agregar buses
-        print()
+        displayMenuBuses()
     elif opcion == "3":
         # TODO agregar ciudades
         print()
@@ -109,6 +119,18 @@ def getNonEmptyValue(message:str)->str:
         return getNonEmptyValue(message)
 
     return value
+
+def getNonEmptyInteger(message:str)->int:
+    value = input(message)
+    if value is None or len(value) == 0:
+        return getNonEmptyInteger(message)
+
+    try:
+        intValue = int(value)
+    except ValueError:
+        return getNonEmptyInteger(message)
+
+    return intValue
 
 def continuePrompt()->None:
     input(Fore.WHITE + "Presione cualquier tecla para continuar.")
@@ -213,5 +235,96 @@ def displayMenuClientes():
     elif opcion == "4":
         displayMenuPrincipal()
 
+## FUNCIONES DE BUSES
+def registrarBus(patente:str, capacidad:int, estado:EstadoBus)->None:
+    with open(BUSES_FILE, "r", encoding="utf-8") as file:
+        ultimaLinea = None
+        for line in file:
+            patenteTest = line.split(",")[1].upper()
+            if patenteTest == patente.upper():
+                raise Exception("La patente ya existe.")
+
+            ultimaLinea = line
+
+        id = 0
+        if ultimaLinea is not None:
+            split = ultimaLinea.split(",")
+            id = int(split[0])
+
+    with open(BUSES_FILE, "a", encoding="utf-8") as file:
+        bus = Bus(id, patente, capacidad, estado)
+        file.write(str(bus))
+
+def buscarBus(patente:str)->Bus | None:
+    with open(BUSES_FILE, "r", encoding="utf-8") as file:
+        for line in file:
+            split = line.split(",")
+            patenteTest = split[1].upper()
+            if patenteTest == patente.upper():
+                return getBusFromString(line)
+
+    return None
+
+def getBusFromString(line:str)->Bus:
+    split = line.split(",")
+    patenteTest = split[1]
+    id = split[0]
+    capacidad = int(split[2])
+    estado = EstadoBus(int(split[3]))
+
+    return Bus(int(id), patenteTest, capacidad, estado)
+
+def getAllBuses()->list[Bus]:
+    buses = []
+    with open(BUSES_FILE, "r", encoding="utf-8") as file:
+        for line in file:
+            buses.append(getBusFromString(line))
+
+    return buses
+
+def displayMenuBuses():
+    os.system("cls")
+    print(Fore.YELLOW + Style.BRIGHT + "RutaSur Transportes | Buses" + Style.RESET_ALL)
+    print(Fore.CYAN + "1. " + Fore.WHITE + "Registrar bus")
+    print(Fore.CYAN + "2. " + Fore.WHITE + "Buscar bus")
+    print(Fore.CYAN + "3. " + Fore.WHITE + "Lista de bus")
+    print(Fore.CYAN + "4. " + Fore.WHITE + "Volver")
+    print()
+
+    opcion = input(Fore.WHITE + "Seleccione una opción: ")
+
+    if opcion == "1":
+        patente = getNonEmptyValue(Fore.WHITE + "Ingrese la patente del bus: ")
+        capacidad = getNonEmptyInteger(Fore.WHITE + "Ingrese la capacidad del bus: ")
+
+        try:
+            registrarBus(patente, capacidad, EstadoBus.DISPONIBLE)
+            print(Fore.GREEN + "El bus ha sido registrado.")
+        except Exception:
+            print(Fore.RED + "Esa patente ya existe en los registros.")
+
+        continuePrompt()
+        displayMenuBuses()
+    elif opcion == "2":
+        patente = getNonEmptyValue(Fore.WHITE + "Ingrese la patente del bus a buscar: ")
+        bus = buscarBus(patente)
+        if bus is None:
+            print(Fore.RED + "Ese bus no se ha encontrado.")
+        else:
+            print(bus.getBusInfo())
+
+        continuePrompt()
+        displayMenuBuses()
+    elif opcion == "3":
+        for bus in getAllBuses():
+            print(bus.getBusInfo())
+            print()
+
+        continuePrompt()
+        displayMenuBuses()
+    elif opcion == "4":
+        displayMenuPrincipal()
+
 createFile(CLIENTES_FILE)
+createFile(BUSES_FILE)
 displayMenuPrincipal()
