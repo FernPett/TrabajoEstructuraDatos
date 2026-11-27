@@ -4,6 +4,108 @@ from datetime import date, time
 import os
 from colorama import Back, Fore, Style, just_fix_windows_console
 
+class Nodo:
+    def __init__(self, dato) -> None:
+        self.dato = dato
+        self.siguiente = None
+
+class ListaEnlazada:
+    def __init__(self) -> None:
+        self.cabeza = None
+
+    def agregar(self, dato) -> None:
+        nuevo = Nodo(dato)
+        if self.cabeza is None:
+            self.cabeza = nuevo
+        else:
+            actual = self.cabeza
+            while actual.siguiente is not None:
+                actual = actual.siguiente
+            actual.siguiente = nuevo
+
+    def obtener(self, indice:int):
+        if indice < 0:
+            raise Exception("Indice invalido.")
+        actual = self.cabeza
+        i = 0
+        while actual is not None:
+            if i == indice:
+                return actual.dato
+            actual = actual.siguiente
+            i = i + 1
+        raise Exception("Indive invalido.")
+
+    def contiene(self, dato) -> bool:
+        actual = self.cabeza
+        while actual is not None:
+            if actual.dato == dato:
+                return True
+            actual = actual.siguiente
+        return False
+
+    def __len__(self) -> int:
+        contador = 0
+        actual = self.cabeza
+        while actual is not None:
+            contador = contador + 1
+            actual = actual.siguiente
+        return contador
+
+    def __getitem__(self, indice:int):
+        return self.obtener(indice)
+
+    def __contains__(self, dato) -> bool:
+        return self.contiene(dato)
+
+    def __iter__(self):
+        actual = self.cabeza
+        while actual is not None:
+            yield actual.dato
+            actual = actual.siguiente
+
+def quickSort(lista:ListaEnlazada, clave=None) -> ListaEnlazada:
+    if lista.cabeza is None or lista.cabeza.siguiente is None:
+        copia = ListaEnlazada()
+        actual = lista.cabeza
+        while actual is not None:
+            copia.agregar(actual.dato)
+            actual = actual.siguiente
+        return copia
+
+    pivote = lista.cabeza.dato
+    if clave is not None:
+        clavePivote = clave(pivote)
+    else:
+        clavePivote = pivote
+
+    menores = ListaEnlazada()
+    iguales = ListaEnlazada()
+    mayores = ListaEnlazada()
+
+    actual = lista.cabeza
+    while actual is not None:
+        valor = clave(actual.dato) if clave is not None else actual.dato
+        if valor < clavePivote:
+            menores.agregar(actual.dato)
+        elif valor > clavePivote:
+            mayores.agregar(actual.dato)
+        else:
+            iguales.agregar(actual.dato)
+        actual = actual.siguiente
+
+    menoresOrdenados = quickSort(menores, clave)
+    mayoresOrdenados = quickSort(mayores, clave)
+
+    resultado = ListaEnlazada()
+    for elem in menoresOrdenados:
+        resultado.agregar(elem)
+    for elem in iguales:
+        resultado.agregar(elem)
+    for elem in mayoresOrdenados:
+        resultado.agregar(elem)
+
+    return resultado
+
 class Cliente:
     def __init__(self, id_cliente:int, rut:str, nombres:str, apellido_paterno:str, apellido_materno:str, contacto:str) -> None:
         self.id_cliente = id_cliente
@@ -98,10 +200,21 @@ class Pasaje:
         self.valor =  valor
         self.estado = estado
 
+    def __str__(self) -> str:
+        return str(self.id_pasaje) + "," + str(self.id_viaje) + "," + str(self.id_cliente) + "," + str(self.id_origen) + "," + str(self.id_destino) + "," + str(self.asiento) + "," + str(self.valor) + "," + str(self.estado.value)
+
+
 CLIENTES_FILE = "clientes.csv"
 BUSES_FILE = "buses.csv"
-CIUDADES = [Ciudad(0, "Concepción", 0), Ciudad(1, "Chillán", 1), Ciudad(2, "Linares", 2), Ciudad(3, "Talca", 3), Ciudad(4, "Rancagua", 4), Ciudad(5, "Santiago", 5)]
+CIUDADES = ListaEnlazada()
+CIUDADES.agregar(Ciudad(0, "Concepción", 0))
+CIUDADES.agregar(Ciudad(1, "Chillán", 1))
+CIUDADES.agregar(Ciudad(2, "Linares", 2))
+CIUDADES.agregar(Ciudad(3, "Talca", 3))
+CIUDADES.agregar(Ciudad(4, "Rancagua", 4))
+CIUDADES.agregar(Ciudad(5, "Santiago", 5))
 VIAJES_FILE = "viajes.csv"
+PASAJES_FILE = "pasajes.csv"
 
 just_fix_windows_console()
 
@@ -113,6 +226,9 @@ def displayMenuPrincipal():
     print(Fore.CYAN + "3. " + Fore.WHITE + "Ciudades")
     print(Fore.CYAN + "4. " + Fore.WHITE + "Viajes")
     print(Fore.CYAN + "5. " + Fore.WHITE + "Pasajes")
+    print(Fore.CYAN + "6. " + Fore.WHITE + "Nómina de pasajeros")
+    print(Fore.CYAN + "7. " + Fore.WHITE + "Consultas y reportes")
+    print(Fore.CYAN + "8. " + Fore.WHITE + "Salir")
     print()
 
     opcion = input(Fore.WHITE + "Seleccione una opción: ")
@@ -131,8 +247,13 @@ def displayMenuPrincipal():
     elif opcion == "4":
         displayMenuViajes()
     elif opcion == "5":
-        # TODO agregar pasajes
-        print()
+        displayMenuPasajes()
+    elif opcion == "6":
+        displayNominaPasajeros()
+    elif opcion == "7":
+        displayMenuReportes()
+    elif opcion == "8":
+        return
     else:
         displayMenuPrincipal()
 
@@ -163,38 +284,63 @@ def createFile(file:str)->None:
     with open(file, "a", encoding="utf-8"):
         pass
 
+def appendLine(filePath:str, line:str)->None:
+    with open(filePath, "r", encoding="utf-8") as file:
+        contenido = file.read()
+
+    with open(filePath, "a", encoding="utf-8") as file:
+        if len(contenido) > 0 and not contenido.endswith("\n"):
+            file.write("\n")
+        file.write(line + "\n")
+
 ## FUNCIONES DE CLIENTES
 def registrarCliente(rut:str, nombres:str, apellido_paterno:str, apellido_materno:str, contacto:str)->None:
     with open(CLIENTES_FILE, "r", encoding="utf-8") as file:
         ultimaLinea = None
         for line in file:
-            rutTest = line.split(",")[1].upper()
+            if line.strip() == "":
+                continue
+            rutTest = line.strip().split(",")[1].upper()
             if rutTest == rut.upper():
                 raise Exception("El RUT ya existe.")
 
-            ultimaLinea = line
+            ultimaLinea = line.strip()
 
         id = 0
         if ultimaLinea is not None:
             split = ultimaLinea.split(",")
-            id = int(split[0])
+            id = int(split[0]) + 1
 
-    with open(CLIENTES_FILE, "a", encoding="utf-8") as file:
-        cliente = Cliente(id, rut, nombres, apellido_paterno, apellido_materno, contacto)
-        file.write(str(cliente))
+    cliente = Cliente(id, rut, nombres, apellido_paterno, apellido_materno, contacto)
+    appendLine(CLIENTES_FILE, str(cliente))
 
 def buscarCliente(rut:str)->Cliente | None:
     with open(CLIENTES_FILE, "r", encoding="utf-8") as file:
         for line in file:
-            split = line.split(",")
+            if line.strip() == "":
+                continue
+            split = line.strip().split(",")
             rutTest = split[1].upper()
             if rutTest == rut.upper():
                 return getClientFromString(line)
 
     return None
 
+def buscarClienteById(id:int)->Cliente | None:
+    with open(CLIENTES_FILE, "r", encoding="utf-8") as file:
+        for line in file:
+            if line.strip() == "":
+                continue
+            split = line.strip().split(",")
+            testId = int(split[0])
+            if testId == id:
+                return getClientFromString(line)
+
+    return None
+
+
 def getClientFromString(line:str)->Cliente:
-    split = line.split(",")
+    split = line.strip().split(",")
     rutTest = split[1]
     id = split[0]
     nombre = split[2]
@@ -204,11 +350,13 @@ def getClientFromString(line:str)->Cliente:
 
     return Cliente(int(id), rutTest, nombre, apellidoPaterno, apellidoMaterno, contacto)
 
-def getAllClientes()->list[Cliente]:
-    clientes = []
+def getAllClientes()->ListaEnlazada:
+    clientes = ListaEnlazada()
     with open(CLIENTES_FILE, "r", encoding="utf-8") as file:
         for line in file:
-            clientes.append(getClientFromString(line))
+            if line.strip() == "":
+                continue
+            clientes.agregar(getClientFromString(line))
 
     return clientes
 
@@ -264,25 +412,28 @@ def registrarBus(patente:str, capacidad:int, estado:EstadoBus)->None:
     with open(BUSES_FILE, "r", encoding="utf-8") as file:
         ultimaLinea = None
         for line in file:
-            patenteTest = line.split(",")[1].upper()
+            if line.strip() == "":
+                continue
+            patenteTest = line.strip().split(",")[1].upper()
             if patenteTest == patente.upper():
                 raise Exception("La patente ya existe.")
 
-            ultimaLinea = line
+            ultimaLinea = line.strip()
 
         id = 0
         if ultimaLinea is not None:
             split = ultimaLinea.split(",")
-            id = int(split[0])
+            id = int(split[0]) + 1
 
-    with open(BUSES_FILE, "a", encoding="utf-8") as file:
-        bus = Bus(id, patente, capacidad, estado)
-        file.write(str(bus))
+    bus = Bus(id, patente, capacidad, estado)
+    appendLine(BUSES_FILE, str(bus))
 
 def buscarBus(patente:str)->Bus | None:
     with open(BUSES_FILE, "r", encoding="utf-8") as file:
         for line in file:
-            split = line.split(",")
+            if line.strip() == "":
+                continue
+            split = line.strip().split(",")
             patenteTest = split[1].upper()
             if patenteTest == patente.upper():
                 return getBusFromString(line)
@@ -292,7 +443,9 @@ def buscarBus(patente:str)->Bus | None:
 def buscarBusById(id:int)->Bus | None:
     with open(BUSES_FILE, "r", encoding="utf-8") as file:
         for line in file:
-            split = line.split(",")
+            if line.strip() == "":
+                continue
+            split = line.strip().split(",")
             testId = int(split[0])
             if testId == id:
                 return getBusFromString(line)
@@ -300,7 +453,7 @@ def buscarBusById(id:int)->Bus | None:
     return None
 
 def getBusFromString(line:str)->Bus:
-    split = line.split(",")
+    split = line.strip().split(",")
     patenteTest = split[1]
     id = split[0]
     capacidad = int(split[2])
@@ -308,11 +461,13 @@ def getBusFromString(line:str)->Bus:
 
     return Bus(int(id), patenteTest, capacidad, estado)
 
-def getAllBuses()->list[Bus]:
-    buses = []
+def getAllBuses()->ListaEnlazada:
+    buses = ListaEnlazada()
     with open(BUSES_FILE, "r", encoding="utf-8") as file:
         for line in file:
-            buses.append(getBusFromString(line))
+            if line.strip() == "":
+                continue
+            buses.agregar(getBusFromString(line))
 
     return buses
 
@@ -364,29 +519,45 @@ def registrarViaje(bus:Bus, fecha:date, hora:time, origen:Ciudad, destino:Ciudad
     with open(VIAJES_FILE, "r", encoding="utf-8") as file:
         ultimaLinea = None
         for line in file:
-            ultimaLinea = line
+            if line.strip() == "":
+                continue
+            ultimaLinea = line.strip()
 
         id = 0
         if ultimaLinea is not None:
             split = ultimaLinea.split(",")
-            id = int(split[0])
+            id = int(split[0]) + 1
 
-    with open(VIAJES_FILE, "a", encoding="utf-8") as file:
-        viaje = Viaje(id, bus.id_bus, fecha, hora, origen.id_ciudad, destino.id_ciudad, tarifa_base)
-        file.write(str(viaje))
+    viaje = Viaje(id, bus.id_bus, fecha, hora, origen.id_ciudad, destino.id_ciudad, tarifa_base)
+    appendLine(VIAJES_FILE, str(viaje))
 
 def buscarViaje(bus:Bus)->Viaje | None:
     with open(VIAJES_FILE, "r", encoding="utf-8") as file:
         for line in file:
-            split = line.split(",")
+            if line.strip() == "":
+                continue
+            split = line.strip().split(",")
             busTest = int(split[1])
             if busTest == bus.id_bus:
                 return getViajeFromString(line)
 
     return None
 
+def buscarViajeById(id:int)->Viaje | None:
+    with open(VIAJES_FILE, "r", encoding="utf-8") as file:
+        for line in file:
+            if line.strip() == "":
+                continue
+            split = line.strip().split(",")
+            testId = int(split[0])
+            if testId == id:
+                return getViajeFromString(line)
+
+    return None
+
+
 def getViajeFromString(line:str)->Viaje:
-    split = line.split(",")
+    split = line.strip().split(",")
     busId = int(split[1])
     id = int(split[0])
     fecha = date.fromisoformat(split[2])
@@ -397,11 +568,13 @@ def getViajeFromString(line:str)->Viaje:
 
     return Viaje(id, busId, fecha, hora, id_origen, id_destino, tarifa_base)
 
-def getAllViajes()->list[Viaje]:
-    viajes = []
+def getAllViajes()->ListaEnlazada:
+    viajes = ListaEnlazada()
     with open(VIAJES_FILE, "r", encoding="utf-8") as file:
         for line in file:
-            viajes.append(getViajeFromString(line))
+            if line.strip() == "":
+                continue
+            viajes.agregar(getViajeFromString(line))
 
     return viajes
 
@@ -475,8 +648,381 @@ def displayMenuViajes():
         displayMenuViajes()
     elif opcion == "4":
         displayMenuPrincipal()
+
+## FUNCIONES DE PASAJES
+def registrarPasaje(viaje:Viaje, cliente:Cliente, origen:Ciudad, destino:Ciudad, asiento:int)->None:
+    precio = int(viaje.tarifa_base * (abs(origen.posicion - destino.posicion) / 5))
+    with open(PASAJES_FILE, "r", encoding="utf-8") as file:
+        ultimaLinea = None
+        for line in file:
+            if line.strip() == "":
+                continue
+            pasajePosible = getPasajeFromString(line)
+            nuevo_inicio = min(origen.posicion, destino.posicion)
+            nuevo_fin = max(origen.posicion, destino.posicion)
+
+            existente_inicio = min(pasajePosible.id_origen, pasajePosible.id_destino)
+            existente_fin = max(pasajePosible.id_origen, pasajePosible.id_destino)
+
+            if pasajePosible.id_viaje == viaje.id_viaje and pasajePosible.asiento == asiento and pasajePosible.estado == EstadoPasaje.VALIDO and nuevo_inicio < existente_fin and nuevo_fin > existente_inicio:
+                raise Exception("El asiento ya esta ocupado.")
+
+            ultimaLinea = line.strip()
+
+        id = 0
+        if ultimaLinea is not None:
+            split = ultimaLinea.split(",")
+            id = int(split[0]) + 1
+
+    pasaje = Pasaje(id, viaje.id_viaje, cliente.id_cliente, origen.id_ciudad, destino.id_ciudad, asiento, precio, EstadoPasaje.VALIDO)
+    appendLine(PASAJES_FILE, str(pasaje))
+
+def anularPasaje(id_pasaje:int)->bool:
+    pasajes = getAllPasajes()
+    encontrado = False
+    for pasaje in pasajes:
+        if pasaje.id_pasaje == id_pasaje:
+            pasaje.estado = EstadoPasaje.ANULADO
+            encontrado = True
+            break
+
+    if encontrado:
+        with open(PASAJES_FILE, "w", encoding="utf-8") as file:
+            for pasaje in pasajes:
+                file.write(str(pasaje) + "\n")
+
+    return encontrado
+
+def buscarPasajeById(id:int)->Pasaje | None:
+    with open(PASAJES_FILE, "r", encoding="utf-8") as file:
+        for line in file:
+            if line.strip() == "":
+                continue
+            split = line.strip().split(",")
+            testId = int(split[0])
+            if testId == id:
+                return getPasajeFromString(line)
+
+    return None
+
+def getPasajeFromString(line:str)->Pasaje:
+    split = line.strip().split(",")
+    viajeId = int(split[1])
+    clienteId = int(split[2])
+    id = split[0]
+    origenId = int(split[3])
+    destinoId = int(split[4])
+    asiento = int(split[5])
+    precio = int(split[6])
+    estado = EstadoPasaje(int(split[7]))
+
+    return Pasaje(int(id), viajeId, clienteId, origenId, destinoId, asiento, precio, estado)
+
+def getAllPasajes()->ListaEnlazada:
+    pasajes = ListaEnlazada()
+    with open(PASAJES_FILE, "r", encoding="utf-8") as file:
+        for line in file:
+            if line.strip() == "":
+                continue
+            pasajes.agregar(getPasajeFromString(line))
+
+    return pasajes
+
+def displayMenuPasajes():
+    os.system("cls")
+    print(Fore.YELLOW + Style.BRIGHT + "RutaSur Transportes | Pasajes" + Style.RESET_ALL)
+    print(Fore.CYAN + "1. " + Fore.WHITE + "Registrar pasaje")
+    print(Fore.CYAN + "2. " + Fore.WHITE + "Anular pasaje")
+    print(Fore.CYAN + "3. " + Fore.WHITE + "Volver")
+    print()
+
+    opcion = input(Fore.WHITE + "Seleccione una opción: ")
+
+    if opcion == "1":
+        id_cliente = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID del cliente: ")
+        cliente = buscarClienteById(id_cliente)
+        if cliente is None:
+            print(Fore.RED + "Ese cliente no existe.")
+        else:
+            id_viaje = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID del viaje: ")
+            viaje = buscarViajeById(id_viaje)
+            if viaje is None:
+                print(Fore.RED + "Ese viaje no existe.")
+            else:
+                id_origen = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID de la ciudad de origen: ")
+                if id_origen < 0 and id_origen > (len(CIUDADES) - 1):
+                    print(Fore.RED + "Ciudad no valida.")
+                else:
+                    id_destino = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID de la ciudad de destino: ")
+                    if id_origen < 0 and id_destino > (len(CIUDADES) - 1) and id_destino != id_origen:
+                        print(Fore.RED + "Ciudad no valida.")
+                    else:
+                        sentidoViaje = viaje.id_origen - viaje.id_destino
+                        sentidoPasaje = id_origen - id_destino
+                        if sentidoViaje * sentidoPasaje <= 0:
+                            print(Fore.RED + "El sentido no es correcto.")
+                        else:
+                            asiento = getNonEmptyInteger(Fore.WHITE + "Ingrese el asiento a comprar: ")
+                            bus = buscarBusById(viaje.id_bus)
+                            if asiento <= 0 or asiento > bus.capacidad:
+                                print(Fore.RED + "El asiento no es valido.")
+                            else:
+                                try:
+                                    registrarPasaje(viaje, cliente, CIUDADES[id_origen], CIUDADES[id_destino], asiento)
+                                    print(Fore.GREEN + "El pasaje ha sido registrado.")
+                                except Exception as ex:
+                                    print(Fore.RED + str(ex))
+
+        continuePrompt()
+        displayMenuPasajes()
+    elif opcion == "2":
+        id = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID del pasaje a anular: ")
+        if not anularPasaje(id):
+            print(Fore.RED + "Ese pasaje no se ha encontrado.")
+        else:
+            print(Fore.GREEN + "Pasaje anulado.")
+
+        continuePrompt()
+        displayMenuPasajes()
+    elif opcion == "3":
+        displayMenuPrincipal()
+
+# Funciones de la nomina
+def claveApellidoPaterno(item):
+    pasaje = item[0]
+    cliente = item[1]
+    viaje = item[2]
+    return (
+        cliente.apellido_paterno.lower(),
+        cliente.apellido_materno.lower(),
+        cliente.nombres.lower(),
+        pasaje.asiento,
+        abs(pasaje.id_origen - viaje.id_origen)
+    )
+
+def claveNombres(item):
+    pasaje = item[0]
+    cliente = item[1]
+    viaje = item[2]
+    return (
+        cliente.nombres.lower(),
+        cliente.apellido_paterno.lower(),
+        cliente.apellido_materno.lower(),
+        pasaje.asiento,
+        abs(pasaje.id_origen - viaje.id_origen)
+    )
+
+def claveAsiento(item):
+    pasaje = item[0]
+    cliente = item[1]
+    viaje = item[2]
+    return (
+        pasaje.asiento,
+        abs(pasaje.id_origen - viaje.id_origen),
+        cliente.apellido_paterno.lower(),
+        cliente.apellido_materno.lower(),
+        cliente.nombres.lower()
+    )
+
+def obtenerNominaViaje(viaje:Viaje, criterio:str)->ListaEnlazada:
+    nomina = ListaEnlazada()
+    for pasaje in getAllPasajes():
+        if pasaje.id_viaje == viaje.id_viaje and pasaje.estado == EstadoPasaje.VALIDO:
+            cliente = buscarClienteById(pasaje.id_cliente)
+            nomina.agregar((pasaje, cliente, viaje))
+
+    if criterio == "1":
+        return quickSort(nomina, claveApellidoPaterno)
+    elif criterio == "2":
+        return quickSort(nomina, claveNombres)
+    elif criterio == "3":
+        return quickSort(nomina, claveAsiento)
+
+    return nomina
+
+def displayNominaPasajeros():
+    os.system("cls")
+    print(Fore.YELLOW + Style.BRIGHT + "RutaSur Transportes | Nómina de pasajeros" + Style.RESET_ALL)
+    id_viaje = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID del viaje: ")
+    viaje = buscarViajeById(id_viaje)
+
+    if viaje is None:
+        print(Fore.RED + "Ese viaje no existe.")
+        continuePrompt()
+        displayMenuPrincipal()
+        return
+
+    print()
+    print(Fore.CYAN + "1. " + Fore.WHITE + "Ordenar por apellido paterno (ascendente)")
+    print(Fore.CYAN + "2. " + Fore.WHITE + "Ordenar por nombres (ascendente)")
+    print(Fore.CYAN + "3. " + Fore.WHITE + "Ordenar por número de asiento (ascendente)")
+    print()
+
+    criterio = input(Fore.WHITE + "Seleccione el criterio: ").strip().lower()
+    if criterio != "1" and criterio != "2" and criterio != "3":
+        print(Fore.RED + "Criterio no valido.")
+        continuePrompt()
+        displayMenuPrincipal()
+        return
+
+    nomina = obtenerNominaViaje(viaje, criterio)
+    print()
+    if len(nomina) == 0:
+        print(Fore.YELLOW + "Este viaje no tiene pasajes vigentes.")
+    else:
+        print(Fore.CYAN + "Asiento | Apellido Paterno | Apellido Materno | Nombres | Embarque | Destino" + Style.RESET_ALL)
+        for item in nomina:
+            pasaje = item[0]
+            cliente = item[1]
+            embarque = CIUDADES[pasaje.id_origen].nombre
+            destino = CIUDADES[pasaje.id_destino].nombre
+            print(Fore.WHITE + str(pasaje.asiento) + " | " + cliente.apellido_paterno + " | " + cliente.apellido_materno + " | " + cliente.nombres + " | " + embarque + " | " + destino)
+
+    print()
+    continuePrompt()
+    displayMenuPrincipal()
+
+## Reportes
+def displayMenuReportes():
+    os.system("cls")
+    print(Fore.YELLOW + Style.BRIGHT + "RutaSur Transportes | Consultas y reportes" + Style.RESET_ALL)
+    print(Fore.CYAN + "1. " + Fore.WHITE + "Listado de clientes, buses y viajes programados")
+    print(Fore.CYAN + "2. " + Fore.WHITE + "Pasajes vigentes y anulados de un viaje")
+    print(Fore.CYAN + "3. " + Fore.WHITE + "Recaudación vigente de un viaje")
+    print(Fore.CYAN + "4. " + Fore.WHITE + "Ocupación y disponibilidad de asientos por tramo")
+    print(Fore.CYAN + "5. " + Fore.WHITE + "Volver")
+    print()
+
+    opcion = input(Fore.WHITE + "Seleccione una opción: ")
+
+    if opcion == "1":
+        print(Fore.YELLOW + "--- CLIENTES ---")
+        clientes = getAllClientes()
+        if len(clientes) == 0:
+            print(Fore.WHITE + "No hay clientes registrados.")
+        else:
+            for cliente in clientes:
+                print(cliente.getClientInfo())
+
+        print(Fore.YELLOW + "--- BUSES ---")
+        buses = getAllBuses()
+        if len(buses) == 0:
+            print(Fore.WHITE + "No hay buses registrados.")
+        else:
+            for bus in buses:
+                print(bus.getBusInfo())
+
+        print(Fore.YELLOW + "--- VIAJES PROGRAMADOS ---")
+        viajes = getAllViajes()
+        if len(viajes) == 0:
+            print(Fore.WHITE + "No hay viajes programados.")
+        else:
+            for viaje in viajes:
+                print(viaje.getViajeInfo())
+
+        continuePrompt()
+        displayMenuReportes()
+    elif opcion == "2":
+        id_viaje = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID del viaje: ")
+        viaje = buscarViajeById(id_viaje)
+        if viaje is None:
+            print(Fore.RED + "Ese viaje no existe.")
+        else:
+            encontrados = 0
+            print(Fore.CYAN + "ID | Asiento | Cliente | Embarque | Destino | Valor | Estado" + Style.RESET_ALL)
+            for pasaje in getAllPasajes():
+                if pasaje.id_viaje == viaje.id_viaje:
+                    encontrados = encontrados + 1
+                    cliente = buscarClienteById(pasaje.id_cliente)
+                    nombreCliente = cliente.nombres + " " + cliente.apellido_paterno if cliente is not None else "ID " + str(pasaje.id_cliente)
+                    embarque = CIUDADES[pasaje.id_origen].nombre
+                    destino = CIUDADES[pasaje.id_destino].nombre
+                    if pasaje.estado == EstadoPasaje.VALIDO:
+                        estadoTexto = Fore.GREEN + "VIGENTE" + Style.RESET_ALL
+                    else:
+                        estadoTexto = Fore.RED + "ANULADO" + Style.RESET_ALL
+                    print(Fore.WHITE + str(pasaje.id_pasaje) + " | " + str(pasaje.asiento) + " | " + nombreCliente + " | " + embarque + " | " + destino + " | $" + str(pasaje.valor) + " | " + estadoTexto)
+
+            if encontrados == 0:
+                print(Fore.YELLOW + "Este viaje no tiene pasajes registrados.")
+
+        continuePrompt()
+        displayMenuReportes()
+    elif opcion == "3":
+        id_viaje = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID del viaje: ")
+        viaje = buscarViajeById(id_viaje)
+        if viaje is None:
+            print(Fore.RED + "Ese viaje no existe.")
+        else:
+            recaudacion = 0
+            vigentes = 0
+            anulados = 0
+            for pasaje in getAllPasajes():
+                if pasaje.id_viaje == viaje.id_viaje:
+                    if pasaje.estado == EstadoPasaje.VALIDO:
+                        recaudacion = recaudacion + pasaje.valor
+                        vigentes = vigentes + 1
+                    else:
+                        anulados = anulados + 1
+
+            print(Fore.YELLOW + "Viaje ID: " + str(viaje.id_viaje))
+            print(Fore.GREEN + "Pasajes vigentes: " + str(vigentes))
+            print(Fore.RED + "Pasajes anulados: " + str(anulados))
+            print(Fore.YELLOW + "Recaudación vigente: $" + str(recaudacion))
+
+        continuePrompt()
+        displayMenuReportes()
+    elif opcion == "4":
+        id_viaje = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID del viaje: ")
+        viaje = buscarViajeById(id_viaje)
+        if viaje is None:
+            print(Fore.RED + "Ese viaje no existe.")
+        else:
+            id_origen = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID de la ciudad de origen del tramo: ")
+            id_destino = getNonEmptyInteger(Fore.WHITE + "Ingrese el ID de la ciudad de destino del tramo: ")
+
+            if id_origen < 0 or id_origen >= len(CIUDADES) or id_destino < 0 or id_destino >= len(CIUDADES) or id_origen == id_destino:
+                print(Fore.RED + "Ciudad no valida.")
+            else:
+                sentidoViaje = viaje.id_origen - viaje.id_destino
+                sentidoTramo = id_origen - id_destino
+                if sentidoViaje * sentidoTramo <= 0:
+                    print(Fore.RED + "El sentido del tramo no corresponde al viaje.")
+                else:
+                    bus = buscarBusById(viaje.id_bus)
+                    tramo_inicio = min(id_origen, id_destino)
+                    tramo_fin = max(id_origen, id_destino)
+
+                    ocupados = ListaEnlazada()
+                    for pasaje in getAllPasajes():
+                        if pasaje.id_viaje == viaje.id_viaje and pasaje.estado == EstadoPasaje.VALIDO:
+                            p_inicio = min(pasaje.id_origen, pasaje.id_destino)
+                            p_fin = max(pasaje.id_origen, pasaje.id_destino)
+                            if tramo_inicio < p_fin and tramo_fin > p_inicio:
+                                if not ocupados.contiene(pasaje.asiento):
+                                    ocupados.agregar(pasaje.asiento)
+
+                    ocupados = quickSort(ocupados)
+                    disponibles = ListaEnlazada()
+                    for asiento in range(1, bus.capacidad + 1):
+                        if not ocupados.contiene(asiento):
+                            disponibles.agregar(asiento)
+
+                    print(Fore.YELLOW + "Tramo: " + CIUDADES[id_origen].nombre + " - " + CIUDADES[id_destino].nombre)
+                    print(Fore.WHITE + "Capacidad del bus: " + str(bus.capacidad))
+                    print(Fore.RED + "Ocupados (" + str(len(ocupados)) + "): " + str(ocupados))
+                    print(Fore.GREEN + "Disponibles (" + str(len(disponibles)) + "): " + str(disponibles))
+
+        continuePrompt()
+        displayMenuReportes()
+    elif opcion == "5":
+        displayMenuPrincipal()
+    else:
+        displayMenuReportes()
+
 createFile(CLIENTES_FILE)
 createFile(BUSES_FILE)
 createFile(VIAJES_FILE)
+createFile(PASAJES_FILE)
 
 displayMenuPrincipal()
