@@ -1,5 +1,6 @@
 CLIENTES_FILE = "clientes.csv"
 BUSES_FILE = "buses.csv"
+CIUDADES = ["Concepción", "Chillán", "Linares", "Talca", "Rancagua", "Santiago"]
 
 from enum import Enum
 from datetime import date, time
@@ -101,8 +102,12 @@ def displayMenuPrincipal():
     elif opcion == "2":
         displayMenuBuses()
     elif opcion == "3":
-        # TODO agregar ciudades
-        print()
+        i = 0
+        for ciudad in CIUDADES:
+            print(Fore.CYAN + str(i) + "." + Fore.WHITE + ciudad)
+
+        continuePrompt()
+        displayMenuPrincipal()
     elif opcion == "4":
         # TODO agregar viajes
         print()
@@ -324,6 +329,8 @@ def displayMenuBuses():
         displayMenuBuses()
     elif opcion == "4":
         displayMenuPrincipal()
+
+# Funciones de Ciudades
 
 createFile(CLIENTES_FILE)
 createFile(BUSES_FILE)
